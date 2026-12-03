@@ -1,0 +1,85 @@
+# Kafka + Spark Structured Streaming (MySQL version).
+# Lives next to docker-compose.yaml (Airflow). Same folder = same project = same network,
+# so Airflow reaches Kafka at kafka:29092.
+#
+# Start:  docker compose -f docker-compose.streaming.yaml up -d kafka
+#         docker compose -f docker-compose.streaming.yaml up -d spark
+# Logs:   docker compose -f docker-compose.streaming.yaml logs -f spark
+
+services:
+
+  kafka:
+    image: apache/kafka:4.4.0
+
+    ports:
+      - "9092:9092"
+
+    environment:
+      CLUSTER_ID: "2QrSeC2qTAyhFWAQjM2TcQ"
+
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+
+      KAFKA_LISTENERS: INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:9093
+
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  spark:
+    image: apache/spark@sha256:3dedc5c8665a6f472e2f0a3a828207a79a30785090ef325d3af219cb90a73d63
+
+    working_dir: /workspace
+
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+    volumes:
+      - ./:/workspace
+
+    environment:
+      MYSQL_HOST: ${MYSQL_HOST:-host.docker.internal}
+      MYSQL_PORT: ${MYSQL_PORT:-3306}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-FinancialDW}
+      MYSQL_USER: ${MYSQL_USER:-root}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      MYSQL_TABLE: ${MYSQL_TABLE:-FactMarketTicks}
+      KAFKA_BOOTSTRAP: kafka:29092
+
+    entrypoint:
+      - /opt/spark/bin/spark-submit
+
+    command:
+      - --conf
+      - spark.jars.ivy=/workspace/ivy-cache
+      - --packages
+      - org.apache.spark:spark-sql-kafka-0-10_2.13:4.3.0
+      - --jars
+      - /workspace/drivers/mysql-connector-j-9.7.0.jar
+      - /workspace/spark/streaming.py
+
+    restart: on-failure:3
+
+volumes:
+  kafka-data:
