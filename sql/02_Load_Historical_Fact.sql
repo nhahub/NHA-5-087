@@ -54,7 +54,7 @@ SELECT
     S.Drawdown,
     S.RollingReturn
 FROM StgHistoricalMarketData S
-INNER JOIN DimAsset A ON S.Symbol = A.Symbol
+INNER JOIN DimAsset A ON S.Symbol = A.Symbol AND A.IsCurrent = 1
 INNER JOIN DimDate D ON S.MarketDate = D.FullDate;
 
 -- 4. Verify the load
