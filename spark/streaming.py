@@ -395,6 +395,8 @@ def process_batch(batch_df, batch_id):
     # ----------------------------------------
 
     # DimAsset gives us the AssetKey
+    # DimAsset is SCD Type 2, so one symbol can have old versions
+    # we keep only the current version (IsCurrent = 1), one row per symbol
     dim_asset = (
         spark.read
         .format("jdbc")
@@ -404,6 +406,7 @@ def process_batch(batch_df, batch_id):
         .option("password", MYSQL_PASSWORD)
         .option("driver", JDBC_DRIVER)
         .load()
+        .filter(col("IsCurrent") == 1)
         .select(col("AssetKey"), col("Symbol").alias("AssetSymbol"))
     )
 
